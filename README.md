@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo-banner.png" alt="SmartWaste" width="720" />
+</p>
+
 # SmartWaste — Server
 
 The Express 5 + MongoDB REST API for **SmartWaste**, a smart waste collection and recycling platform. It serves the Next.js client in the [`smart-waste-client`](https://github.com/Nazu3872/smart-waste-client) repository.
