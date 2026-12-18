@@ -10,8 +10,8 @@ The Express 5 + MongoDB REST API for **SmartWaste**, a smart waste collection an
 
 | Service | URL |
 | --- | --- |
-| Frontend (Vercel) | _to be added after deployment_ |
-| Backend API (Render) | _to be added after deployment_ |
+| Frontend (Vercel) | https://smart-waste-client.vercel.app |
+| Backend API (Vercel) | https://smart-waste-server-rouge.vercel.app |
 | Client repository | https://github.com/Nazu3872/smart-waste-client |
 
 ## What it does
@@ -102,14 +102,14 @@ ADMIN_PHONE=+8801700000000
 
 ## Workflow
 
-1. Customer submits a request → items store a `unitPrice` snapshot.
+1. Customer submits a request â†’ items store a `unitPrice` snapshot.
 2. Admin approves and assigns an active operator (or rejects/cancels/reassigns before collection).
 3. Operator confirms the pickup schedule.
-4. Operator records actual weights → server computes `finalFee = Σ(actualWeight × saved unitPrice)`.
-5. Operator confirms the final fee → request becomes `AWAITING_PAYMENT`.
-6. Customer pays via SSLCommerz → the callback is verified, the payment becomes `PAID` and the request `PAID` (idempotent, duplicate successful payments rejected).
+4. Operator records actual weights â†’ server computes `finalFee = Î£(actualWeight Ã— saved unitPrice)`.
+5. Operator confirms the final fee â†’ request becomes `AWAITING_PAYMENT`.
+6. Customer pays via SSLCommerz â†’ the callback is verified, the payment becomes `PAID` and the request `PAID` (idempotent, duplicate successful payments rejected).
 7. Operator splits each item into recyclable/non-recyclable weights (must equal the actual weight), selects an active center and marks items `PROCESSED`.
-8. When every item is processed, the operator completes the request → `COMPLETED`.
+8. When every item is processed, the operator completes the request â†’ `COMPLETED`.
 
 Request statuses: `REQUESTED`, `APPROVED`, `REJECTED`, `SCHEDULED`, `COLLECTED`, `AWAITING_PAYMENT`, `PAID`, `COMPLETED`, `CANCELLED`. Payment statuses: `UNPAID`, `PENDING`, `PAID`, `FAILED`.
 
@@ -132,11 +132,13 @@ Request statuses: `REQUESTED`, `APPROVED`, `REJECTED`, `SCHEDULED`, `COLLECTED`,
 | `npm run seed:admin` | Create the initial admin |
 | `npm run seed:demo` | Seed categories, areas, centers and demo data |
 
-## Deployment — Render
+## Deployment — Vercel (serverless)
+
+The API runs as a Vercel Function from `api/index.js`, which reuses the compiled Express app in `dist/` and keeps the MongoDB connection warm between invocations.
 
 - Root directory: repository root
-- Build command: `npm install && npm run build`
-- Start command: `npm start`
+- Build command: `npm run build` (configured in `vercel.json`)
+- Serverless entry: `api/index.js` (rewrites every path to it; `maxDuration` 60s)
 - Health check: `/api/health`
-- Add every environment variable; set `CLIENT_URL` to the Vercel URL and `SERVER_URL` to the Render URL.
-- Run `npm run seed:admin` once from a Render shell (and optionally `npm run seed:demo`).
+- Add every environment variable from `.env.example`; set `CLIENT_URL` and `BETTER_AUTH_URL` to the client URL (`https://smart-waste-client.vercel.app`) and `SERVER_URL` to the server URL (`https://smart-waste-server-rouge.vercel.app`).
+- Seed the admin and demo data with `npm run seed:admin` / `npm run seed:demo` from a machine that can reach the same MongoDB Atlas cluster.
