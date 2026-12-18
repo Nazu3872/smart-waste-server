@@ -17,6 +17,9 @@ export const env = {
     apiKey: (process.env.CLOUDINARY_API_KEY || "").trim(),
     apiSecret: (process.env.CLOUDINARY_API_SECRET || "").trim(),
   },
+  imgbb: {
+    apiKey: (process.env.IMGBB_API_KEY || "").trim(),
+  },
   gemini: {
     apiKey: (process.env.GEMINI_API_KEY || "").trim(),
     model: (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim(),
@@ -36,6 +39,11 @@ export const env = {
 
 export const isCloudinaryConfigured = () =>
   Boolean(env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret);
+
+export const isImgbbConfigured = () => Boolean(env.imgbb.apiKey);
+
+/** Image hosting is ready when ImgBB (preferred) or Cloudinary credentials are present. */
+export const isImageHostingConfigured = () => isImgbbConfigured() || isCloudinaryConfigured();
 
 export const isGeminiConfigured = () => Boolean(env.gemini.apiKey);
 

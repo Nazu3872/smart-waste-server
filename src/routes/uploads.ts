@@ -1,8 +1,7 @@
 import { Router } from "express";
 import multer from "multer";
-import { isCloudinaryConfigured } from "../config/env.js";
 import { ApiError, ok } from "../lib/http.js";
-import { uploadBuffer } from "../lib/cloudinary.js";
+import { isImageHostingConfigured, uploadImage } from "../lib/images.js";
 import { requireAuth } from "../middleware/auth.js";
 
 export const uploadsRouter = Router();
@@ -25,11 +24,19 @@ const upload = multer({
 // POST /api/uploads — multipart form with field "file" and optional "folder"
 uploadsRouter.post("/", requireAuth, upload.single("file"), async (req, res) => {
   if (!req.file) throw new ApiError(400, "No image file was uploaded.");
-  if (!isCloudinaryConfigured()) {
-    throw new ApiError(503, "Image uploads are not configured yet. Please add Cloudinary credentials to the server environment.");
+  if (!isImageHostingConfigured()) {
+    throw new ApiError(
+      503,
+      "Image uploads are not configured yet. Please add IMGBB_API_KEY (or Cloudinary credentials) to the server environment."
+    );
   }
   const folderInput = String(req.body?.folder || "general");
   const folder = ALLOWED_FOLDERS.includes(folderInput) ? folderInput : "general";
-  const result = await uploadBuffer(req.file.buffer, folder);
-  ok(res, { url: result.url, publicId: result.publicId }, 201);
+  try {
+    const result = await uploadImage(req.file.buffer, folder, req.file.originalname);
+    ok(res, { url: result.url, publicId: result.publicId, provider: result.provider }, 201);
+  } catch (err) {
+    console.error("[uploads] image upload failed:", (err as Error).message);
+    throw new ApiError(502, `Image upload failed: ${(err as Error).message}`);
+  }
 });

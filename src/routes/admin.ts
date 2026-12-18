@@ -9,7 +9,7 @@ import {
   REQUEST_STATUSES,
   type RequestStatus,
 } from "../lib/constants.js";
-import { deleteCloudinaryImage } from "../lib/cloudinary.js";
+import { deleteImage } from "../lib/images.js";
 import { ApiError, escapeRegex, ok, paginated, parsePagination, round2, validate } from "../lib/http.js";
 import { notify } from "../lib/notify.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
@@ -92,9 +92,9 @@ const priceField = z.preprocess(
   z.coerce.number({ error: "Price per kg is required" }).min(0, "Price per kg cannot be negative").max(100000, "Price per kg looks too large")
 );
 
-// ═════════════════════════════════════════════════════════════
-// 1. DASHBOARD — 9 cards + charts + aggregations
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+// 1. DASHBOARD â€” 9 cards + charts + aggregations
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 adminRouter.get("/dashboard", async (_req, res) => {
   const [
     statusAgg,
@@ -408,9 +408,9 @@ adminRouter.get("/dashboard", async (_req, res) => {
   });
 });
 
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // 2. CATEGORIES
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 const categorySchema = z.object({
   name: z.string().trim().min(2, "Category name must be at least 2 characters").max(80),
   description: z.string().trim().min(5, "Description must be at least 5 characters").max(1000),
@@ -511,7 +511,7 @@ adminRouter.patch("/categories/:id", async (req, res) => {
   if (!category) throw new ApiError(404, "Category not found");
 
   if (imageChanged && oldPublicId) {
-    await deleteCloudinaryImage(oldPublicId);
+    await deleteImage(oldPublicId);
   }
 
   ok(res, category);
@@ -526,7 +526,7 @@ adminRouter.delete("/categories/:id", async (req, res) => {
 
   const usageCount = await CollectionRequestModel.countDocuments({ "items.category": id });
   if (usageCount > 0) {
-    // Used by existing requests → deactivate instead of deleting (preserves history)
+    // Used by existing requests â†’ deactivate instead of deleting (preserves history)
     const category = await CategoryModel.findByIdAndUpdate(id, { $set: { isActive: false } }, { new: true }).lean();
     ok(res, {
       action: "deactivated",
@@ -537,7 +537,7 @@ adminRouter.delete("/categories/:id", async (req, res) => {
   }
 
   await CategoryModel.findByIdAndDelete(id);
-  await deleteCloudinaryImage(existing.imagePublicId);
+  await deleteImage(existing.imagePublicId);
   ok(res, {
     action: "deleted",
     category: null,
@@ -545,9 +545,9 @@ adminRouter.delete("/categories/:id", async (req, res) => {
   });
 });
 
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // 3. OPERATORS
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 const operatorCreateSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
   email: emailField,
@@ -767,7 +767,7 @@ adminRouter.delete("/operators/:id", async (req, res) => {
     return;
   }
 
-  // No assigned requests → safe to delete user, credential account and sessions
+  // No assigned requests â†’ safe to delete user, credential account and sessions
   await Promise.all([
     UserModel.deleteOne({ _id: id }),
     db().collection("account").deleteMany({ userId: oid(id) }),
@@ -776,9 +776,9 @@ adminRouter.delete("/operators/:id", async (req, res) => {
   ok(res, { action: "deleted", operator: null, message: `${operator.name} was permanently deleted.` });
 });
 
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // 4. SERVICE AREAS
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 const areaSchema = z.object({
   name: z.string().trim().min(2, "Area name must be at least 2 characters").max(100),
   city: z.string().trim().min(2, "City is required").max(100),
@@ -883,9 +883,9 @@ adminRouter.delete("/areas/:id", async (req, res) => {
   ok(res, { action: "deleted", area: null, message: `"${existing.name}" was permanently deleted.` });
 });
 
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // 5. RECYCLING CENTERS
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 const centerSchema = z.object({
   name: z.string().trim().min(2, "Center name must be at least 2 characters").max(120),
   city: z.string().trim().max(100).optional().default(""),
@@ -991,9 +991,9 @@ adminRouter.delete("/recycling-centers/:id", async (req, res) => {
   ok(res, { action: "deleted", center: null, message: `"${existing.name}" was permanently deleted.` });
 });
 
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // 6. COLLECTION REQUESTS
-// ═════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 adminRouter.get("/requests", async (req, res) => {
   const { page, limit, skip } = parsePagination(req.query as Record<string, unknown>, 8, 100);
   const search = String(req.query.search || "").trim();
@@ -1078,7 +1078,7 @@ async function getActiveOperator(operatorId: string) {
   return operator;
 }
 
-// POST /api/admin/requests/:id/approve — REQUESTED → APPROVED + assign operator
+// POST /api/admin/requests/:id/approve â€” REQUESTED â†’ APPROVED + assign operator
 adminRouter.post("/requests/:id/approve", async (req, res) => {
   const { id } = req.params;
   validId(id, "Request");
@@ -1097,7 +1097,7 @@ adminRouter.post("/requests/:id/approve", async (req, res) => {
     status: "APPROVED",
     at: new Date(),
     by: req.user!.id,
-    note: `Approved and assigned to ${operator.name}${body.note ? ` — ${body.note}` : ""}`,
+    note: `Approved and assigned to ${operator.name}${body.note ? ` â€” ${body.note}` : ""}`,
   });
   await request.save();
 
@@ -1121,7 +1121,7 @@ adminRouter.post("/requests/:id/approve", async (req, res) => {
   ok(res, await CollectionRequestModel.findById(id).populate("customer", "name email phoneNumber").populate("assignedOperator", "name email phoneNumber").lean());
 });
 
-// POST /api/admin/requests/:id/reject — before collection; reason required
+// POST /api/admin/requests/:id/reject â€” before collection; reason required
 const rejectSchema = z.object({
   reason: z.string().trim().min(3, "Please provide a rejection reason (at least 3 characters)").max(500),
 });
@@ -1173,7 +1173,7 @@ adminRouter.post("/requests/:id/reject", async (req, res) => {
   ok(res, request);
 });
 
-// POST /api/admin/requests/:id/reassign — change operator before collection
+// POST /api/admin/requests/:id/reassign â€” change operator before collection
 adminRouter.post("/requests/:id/reassign", async (req, res) => {
   const { id } = req.params;
   validId(id, "Request");
@@ -1199,7 +1199,7 @@ adminRouter.post("/requests/:id/reassign", async (req, res) => {
     status: request.status,
     at: new Date(),
     by: req.user!.id,
-    note: `Operator reassigned${oldOperator ? ` from ${oldOperator.name}` : ""} to ${operator.name}${body.note ? ` — ${body.note}` : ""}`,
+    note: `Operator reassigned${oldOperator ? ` from ${oldOperator.name}` : ""} to ${operator.name}${body.note ? ` â€” ${body.note}` : ""}`,
   });
   await request.save();
 
@@ -1235,7 +1235,7 @@ adminRouter.post("/requests/:id/reassign", async (req, res) => {
   ok(res, await CollectionRequestModel.findById(id).populate("customer", "name email phoneNumber").populate("assignedOperator", "name email phoneNumber").lean());
 });
 
-// POST /api/admin/requests/:id/cancel — before collection
+// POST /api/admin/requests/:id/cancel â€” before collection
 const cancelSchema = z.object({
   reason: z.string().trim().max(500).optional().default(""),
 });
@@ -1287,7 +1287,7 @@ adminRouter.post("/requests/:id/cancel", async (req, res) => {
   ok(res, request);
 });
 
-// DELETE /api/admin/requests/:id — only when no collection or payment records exist
+// DELETE /api/admin/requests/:id â€” only when no collection or payment records exist
 adminRouter.delete("/requests/:id", async (req, res) => {
   const { id } = req.params;
   validId(id, "Request");

@@ -1,6 +1,14 @@
 import cors from "cors";
 import express from "express";
-import { env, isCloudinaryConfigured, isGeminiConfigured, isSslcommerzConfigured } from "./config/env.js";
+import {
+  env,
+  isCloudinaryConfigured,
+  isGeminiConfigured,
+  isImageHostingConfigured,
+  isImgbbConfigured,
+  isSslcommerzConfigured,
+} from "./config/env.js";
+import { activeImageProvider } from "./lib/images.js";
 import { errorHandler, notFoundHandler } from "./lib/http.js";
 import { adminRouter } from "./routes/admin.js";
 import { aiRouter } from "./routes/ai.js";
@@ -59,6 +67,9 @@ export function createApp() {
       timestamp: new Date().toISOString(),
       features: {
         cloudinary: isCloudinaryConfigured(),
+        imgbb: isImgbbConfigured(),
+        imageUpload: isImageHostingConfigured(),
+        imageProvider: activeImageProvider(),
         gemini: isGeminiConfigured(),
         sslcommerz: isSslcommerzConfigured(),
       },

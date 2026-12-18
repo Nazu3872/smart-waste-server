@@ -21,7 +21,7 @@ The Express 5 + MongoDB REST API for **SmartWaste**, a smart waste collection an
 - Admin approve/assign, reassign, reject and cancel flows, plus CRUD for categories, operators, areas and recycling centers.
 - Operator collection recording, server-side final fee calculation, fee confirmation and recycling processing.
 - SSLCommerz sandbox checkout with verified, idempotent callbacks.
-- Cloudinary uploads, Gemini-powered EcoBot, and in-app notifications for all three roles.
+- Image uploads through **ImgBB** (preferred when `IMGBB_API_KEY` is set) or **Cloudinary** as a fallback, Gemini-powered EcoBot, and in-app notifications for all three roles.
 - Aggregation pipelines for waste by category, recyclable/non-recyclable split, monthly waste, monthly revenue, area-wise performance, recycling-center performance and status distribution.
 
 ## Tech stack
@@ -29,7 +29,7 @@ The Express 5 + MongoDB REST API for **SmartWaste**, a smart waste collection an
 - Node.js + Express 5, TypeScript (NodeNext ESM)
 - MongoDB + Mongoose 9
 - JWT verification with `jose` against the Better Auth JWKS endpoint
-- Zod validation, Multer + Cloudinary uploads
+- Zod validation, Multer + ImgBB / Cloudinary uploads
 - Google Gemini (`@google/genai`) for EcoBot
 - SSLCommerz sandbox payments
 
@@ -61,6 +61,7 @@ BETTER_AUTH_URL=http://localhost:3000
 CLOUDINARY_CLOUD_NAME=
 CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
+IMGBB_API_KEY=
 
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.5-flash-lite
@@ -81,7 +82,8 @@ ADMIN_PHONE=+8801700000000
 | `CLIENT_URL` | yes | CORS and SSLCommerz redirect URLs |
 | `SERVER_URL` | yes | Public API URL used for gateway callbacks |
 | `BETTER_AUTH_URL` | yes | Better Auth base URL (JWKS source) |
-| `CLOUDINARY_*` | yes | Image uploads |
+| `IMGBB_API_KEY` | for ImgBB | Image uploads via ImgBB (preferred when set; free key from https://api.imgbb.com) |
+| `CLOUDINARY_*` | if no ImgBB | Cloudinary image uploads (fallback when `IMGBB_API_KEY` is absent) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | for AI chat | EcoBot assistant |
 | `SSLCZ_STORE_ID`, `SSLCZ_STORE_PASSWORD`, `SSLCZ_IS_SANDBOX` | for payments | SSLCommerz sandbox |
 | `ADMIN_*` | for seeding | Initial admin account |
@@ -92,7 +94,7 @@ ADMIN_PHONE=+8801700000000
 | --- | --- |
 | `/api/public` | Categories, areas, centers, platform stats |
 | `/api/me` | Current user profile |
-| `/api/uploads` | Cloudinary image uploads |
+| `/api/uploads` | Image uploads (ImgBB preferred, Cloudinary fallback) |
 | `/api/notifications` | In-app notifications |
 | `/api/ai` | EcoBot chat |
 | `/api/customer` | Requests, dashboard, payments |
