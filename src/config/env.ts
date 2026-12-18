@@ -1,0 +1,43 @@
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const clean = (v: string | undefined) => (v || "").trim().replace(/\/$/, "");
+
+export const env = {
+  nodeEnv: process.env.NODE_ENV || "development",
+  port: Number(process.env.PORT || 5000),
+  serverUrl: clean(process.env.SERVER_URL) || `http://localhost:${process.env.PORT || 5000}`,
+  clientUrl: clean(process.env.CLIENT_URL) || "http://localhost:3000",
+  betterAuthUrl: clean(process.env.BETTER_AUTH_URL) || "http://localhost:3000",
+  mongoUri: (process.env.MONGODB_URI || "").trim(),
+  mongoDb: (process.env.MONGODB_DB || "").trim(),
+  cloudinary: {
+    cloudName: (process.env.CLOUDINARY_CLOUD_NAME || "").trim(),
+    apiKey: (process.env.CLOUDINARY_API_KEY || "").trim(),
+    apiSecret: (process.env.CLOUDINARY_API_SECRET || "").trim(),
+  },
+  gemini: {
+    apiKey: (process.env.GEMINI_API_KEY || "").trim(),
+    model: (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim(),
+  },
+  sslcommerz: {
+    storeId: (process.env.SSLCZ_STORE_ID || "").trim(),
+    storePassword: (process.env.SSLCZ_STORE_PASSWORD || "").trim(),
+    isSandbox: (process.env.SSLCZ_IS_SANDBOX || "true").trim().toLowerCase() !== "false",
+  },
+  admin: {
+    name: (process.env.ADMIN_NAME || "SmartWaste Admin").trim(),
+    email: (process.env.ADMIN_EMAIL || "admin@smartwaste.com").trim().toLowerCase(),
+    password: process.env.ADMIN_PASSWORD || "Admin@12345",
+    phone: (process.env.ADMIN_PHONE || "+8801700000000").trim(),
+  },
+};
+
+export const isCloudinaryConfigured = () =>
+  Boolean(env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret);
+
+export const isGeminiConfigured = () => Boolean(env.gemini.apiKey);
+
+export const isSslcommerzConfigured = () =>
+  Boolean(env.sslcommerz.storeId && env.sslcommerz.storePassword);

@@ -1,0 +1,138 @@
+# SmartWaste — Server
+
+The Express 5 + MongoDB REST API for **SmartWaste**, a smart waste collection and recycling platform. It serves the Next.js client in the [`smart-waste-client`](https://github.com/Nazu3872/smart-waste-client) repository.
+
+## Live links
+
+| Service | URL |
+| --- | --- |
+| Frontend (Vercel) | _to be added after deployment_ |
+| Backend API (Render) | _to be added after deployment_ |
+| Client repository | https://github.com/Nazu3872/smart-waste-client |
+
+## What it does
+
+- Public catalog endpoints for waste categories, service areas and recycling centers.
+- Customer requests with a **price snapshot** per item, so later category price changes never alter an existing request.
+- Admin approve/assign, reassign, reject and cancel flows, plus CRUD for categories, operators, areas and recycling centers.
+- Operator collection recording, server-side final fee calculation, fee confirmation and recycling processing.
+- SSLCommerz sandbox checkout with verified, idempotent callbacks.
+- Cloudinary uploads, Gemini-powered EcoBot, and in-app notifications for all three roles.
+- Aggregation pipelines for waste by category, recyclable/non-recyclable split, monthly waste, monthly revenue, area-wise performance, recycling-center performance and status distribution.
+
+## Tech stack
+
+- Node.js + Express 5, TypeScript (NodeNext ESM)
+- MongoDB + Mongoose 9
+- JWT verification with `jose` against the Better Auth JWKS endpoint
+- Zod validation, Multer + Cloudinary uploads
+- Google Gemini (`@google/genai`) for EcoBot
+- SSLCommerz sandbox payments
+
+## Getting started
+
+```bash
+npm install
+cp .env.example .env        # Windows: copy .env.example .env
+npm run seed:admin          # creates the initial admin from ADMIN_* variables
+npm run seed:demo           # optional: categories, areas, centers, demo users and requests
+npm run dev                 # http://localhost:5000
+```
+
+Health check: `GET http://localhost:5000/api/health`
+
+### Environment
+
+```env
+NODE_ENV=development
+PORT=5000
+SERVER_URL=http://localhost:5000
+CLIENT_URL=http://localhost:3000
+
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/smart-waste?retryWrites=true&w=majority
+MONGODB_DB=smart-waste
+
+BETTER_AUTH_URL=http://localhost:3000
+
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-2.5-flash
+
+SSLCZ_STORE_ID=
+SSLCZ_STORE_PASSWORD=
+SSLCZ_IS_SANDBOX=true
+
+ADMIN_NAME=SmartWaste Admin
+ADMIN_EMAIL=admin@smartwaste.com
+ADMIN_PASSWORD=Admin@12345
+ADMIN_PHONE=+8801700000000
+```
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `MONGODB_URI`, `MONGODB_DB` | yes | MongoDB connection (must match the client) |
+| `CLIENT_URL` | yes | CORS and SSLCommerz redirect URLs |
+| `SERVER_URL` | yes | Public API URL used for gateway callbacks |
+| `BETTER_AUTH_URL` | yes | Better Auth base URL (JWKS source) |
+| `CLOUDINARY_*` | yes | Image uploads |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | for AI chat | EcoBot assistant |
+| `SSLCZ_STORE_ID`, `SSLCZ_STORE_PASSWORD`, `SSLCZ_IS_SANDBOX` | for payments | SSLCommerz sandbox |
+| `ADMIN_*` | for seeding | Initial admin account |
+
+## API map
+
+| Prefix | Purpose |
+| --- | --- |
+| `/api/public` | Categories, areas, centers, platform stats |
+| `/api/me` | Current user profile |
+| `/api/uploads` | Cloudinary image uploads |
+| `/api/notifications` | In-app notifications |
+| `/api/ai` | EcoBot chat |
+| `/api/customer` | Requests, dashboard, payments |
+| `/api/payments` | SSLCommerz checkout, callbacks, results |
+| `/api/operator` | Assigned requests, schedule, collection, fee, recycling |
+| `/api/admin` | Dashboard aggregations and management |
+
+## Workflow
+
+1. Customer submits a request → items store a `unitPrice` snapshot.
+2. Admin approves and assigns an active operator (or rejects/cancels/reassigns before collection).
+3. Operator confirms the pickup schedule.
+4. Operator records actual weights → server computes `finalFee = Σ(actualWeight × saved unitPrice)`.
+5. Operator confirms the final fee → request becomes `AWAITING_PAYMENT`.
+6. Customer pays via SSLCommerz → the callback is verified, the payment becomes `PAID` and the request `PAID` (idempotent, duplicate successful payments rejected).
+7. Operator splits each item into recyclable/non-recyclable weights (must equal the actual weight), selects an active center and marks items `PROCESSED`.
+8. When every item is processed, the operator completes the request → `COMPLETED`.
+
+Request statuses: `REQUESTED`, `APPROVED`, `REJECTED`, `SCHEDULED`, `COLLECTED`, `AWAITING_PAYMENT`, `PAID`, `COMPLETED`, `CANCELLED`. Payment statuses: `UNPAID`, `PENDING`, `PAID`, `FAILED`.
+
+## Security
+
+- Exactly three roles: `admin`, `operator`, `customer`. Public registration always creates a customer; only admins create operators; users cannot change their own role.
+- Every request verifies the Better Auth JWT and reloads the user, then applies role and ownership checks.
+- Operators can only read and mutate their own assigned requests; cross-operator access returns `403`/`404`.
+- Price snapshots prevent operators from changing prices; final fees are recalculated server-side.
+- Payment callbacks are gateway-verified and idempotent; duplicate successful payments are rejected.
+- Zod validation on every mutating endpoint.
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start with `tsx watch` |
+| `npm run build` | Compile TypeScript to `dist/` |
+| `npm start` | Run the compiled server |
+| `npm run seed:admin` | Create the initial admin |
+| `npm run seed:demo` | Seed categories, areas, centers and demo data |
+
+## Deployment — Render
+
+- Root directory: repository root
+- Build command: `npm install && npm run build`
+- Start command: `npm start`
+- Health check: `/api/health`
+- Add every environment variable; set `CLIENT_URL` to the Vercel URL and `SERVER_URL` to the Render URL.
+- Run `npm run seed:admin` once from a Render shell (and optionally `npm run seed:demo`).
