@@ -77,6 +77,7 @@ export interface GatewayValidation {
   ok: boolean;
   status?: string;
   amount?: number;
+  currency?: string;
   transactionId?: string;
   bankTransactionId?: string;
   validationId?: string;

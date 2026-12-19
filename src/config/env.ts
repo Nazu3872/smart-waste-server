@@ -29,6 +29,13 @@ export const env = {
     storePassword: (process.env.SSLCZ_STORE_PASSWORD || "").trim(),
     isSandbox: (process.env.SSLCZ_IS_SANDBOX || "true").trim().toLowerCase() !== "false",
   },
+  stripe: {
+    secretKey: (process.env.STRIPE_SECRET_KEY || "").trim(),
+    publishableKey: (process.env.STRIPE_PUBLISHABLE_KEY || "").trim(),
+    webhookSecret: (process.env.STRIPE_WEBHOOK_SECRET || "").trim(),
+  },
+  /** Optional: "stripe" or "sslcommerz". Empty = automatic (Stripe first, then SSLCommerz). */
+  paymentGateway: (process.env.PAYMENT_GATEWAY || "").trim().toLowerCase(),
   admin: {
     name: (process.env.ADMIN_NAME || "SmartWaste Admin").trim(),
     email: (process.env.ADMIN_EMAIL || "admin@smartwaste.com").trim().toLowerCase(),
@@ -49,3 +56,21 @@ export const isGeminiConfigured = () => Boolean(env.gemini.apiKey);
 
 export const isSslcommerzConfigured = () =>
   Boolean(env.sslcommerz.storeId && env.sslcommerz.storePassword);
+
+export const isStripeConfigured = () =>
+  Boolean(env.stripe.secretKey && /^(sk|rk)_(test|live)_/.test(env.stripe.secretKey));
+
+export type PaymentGateway = "stripe" | "sslcommerz";
+
+/**
+ * Picks the gateway used for new checkouts.
+ * PAYMENT_GATEWAY forces one gateway; otherwise Stripe wins when configured,
+ * and SSLCommerz remains the fallback.
+ */
+export function activePaymentGateway(): PaymentGateway | null {
+  if (env.paymentGateway === "stripe") return isStripeConfigured() ? "stripe" : null;
+  if (env.paymentGateway === "sslcommerz") return isSslcommerzConfigured() ? "sslcommerz" : null;
+  if (isStripeConfigured()) return "stripe";
+  if (isSslcommerzConfigured()) return "sslcommerz";
+  return null;
+}

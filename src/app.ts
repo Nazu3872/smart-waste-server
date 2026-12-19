@@ -1,12 +1,14 @@
 import cors from "cors";
 import express from "express";
 import {
+  activePaymentGateway,
   env,
   isCloudinaryConfigured,
   isGeminiConfigured,
   isImageHostingConfigured,
   isImgbbConfigured,
   isSslcommerzConfigured,
+  isStripeConfigured,
 } from "./config/env.js";
 import { activeImageProvider } from "./lib/images.js";
 import { errorHandler, notFoundHandler } from "./lib/http.js";
@@ -16,7 +18,7 @@ import { customerRouter } from "./routes/customer.js";
 import { meRouter } from "./routes/me.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { operatorRouter } from "./routes/operator.js";
-import { paymentsRouter } from "./routes/payments.js";
+import { paymentsRouter, stripeWebhookHandler } from "./routes/payments.js";
 import { publicRouter } from "./routes/public.js";
 import { uploadsRouter } from "./routes/uploads.js";
 
@@ -47,6 +49,9 @@ export function createApp() {
     })
   );
 
+  // Stripe webhooks are verified against the raw body, so mount this before the JSON parser
+  app.post("/api/payments/stripe/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);
+
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 
@@ -72,6 +77,8 @@ export function createApp() {
         imageProvider: activeImageProvider(),
         gemini: isGeminiConfigured(),
         sslcommerz: isSslcommerzConfigured(),
+        stripe: isStripeConfigured(),
+        paymentGateway: activePaymentGateway(),
       },
     });
   });

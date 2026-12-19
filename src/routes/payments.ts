@@ -1,10 +1,11 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { randomInt } from "node:crypto";
 import { Types } from "mongoose";
-import { env, isSslcommerzConfigured } from "../config/env.js";
+import { activePaymentGateway, env, isSslcommerzConfigured, isStripeConfigured } from "../config/env.js";
 import { ApiError, escapeRegex, ok, paginated, parsePagination, round2 } from "../lib/http.js";
 import { notify } from "../lib/notify.js";
 import { initSession, verifyTransaction, type GatewayValidation } from "../lib/sslcommerz.js";
+import { constructStripeEvent, createCheckoutSession, retrieveCheckoutSession } from "../lib/stripe.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { CollectionRequestModel } from "../models/CollectionRequest.js";
 import { PaymentModel } from "../models/Payment.js";
@@ -15,37 +16,37 @@ export const paymentsRouter = Router();
 const resultUrl = (tranId: string, state?: string) =>
   `${env.clientUrl}/dashboard/payments/result?tran_id=${encodeURIComponent(tranId)}${state ? `&state=${state}` : ""}`;
 
+type AnyRecord = Record<string, unknown>;
+type FinalizeResult = { ok: true; alreadyPaid?: boolean; paid?: boolean } | { ok: false; reason: string };
+
 /**
- * Server-side payment verification + idempotent status update.
- * Never trusts frontend/redirect params directly — always verifies with SSLCommerz.
+ * Applies a server-verified gateway result to the payment and its request.
+ * Shared by Stripe and SSLCommerz. `verification` must always come from a
+ * server-side gateway API call, never from redirect/query parameters.
+ * Idempotent: a request can only ever become PAID once.
  */
-async function finalizeVerifiedPayment(tranId: string, valId?: string) {
-  const payment = await PaymentModel.findOne({ transactionId: tranId });
-  if (!payment) return { ok: false as const, reason: "Payment record not found" };
-  if (payment.status === "PAID") return { ok: true as const, alreadyPaid: true };
+async function applyVerifiedPayment(
+  payment: { _id: Types.ObjectId; request: Types.ObjectId; transactionId: string; amount: number; currency?: string | null },
+  gatewayLabel: "SSLCommerz" | "Stripe",
+  verification: GatewayValidation
+): Promise<FinalizeResult> {
+  if (!verification.ok) return { ok: false, reason: verification.reason || "Payment verification failed" };
+  if (verification.transactionId !== payment.transactionId) return { ok: false, reason: "Transaction id mismatch" };
+  if (verification.amount === undefined || Math.abs(verification.amount - payment.amount) > 0.01) {
+    return { ok: false, reason: "Paid amount does not match the payable amount" };
+  }
+  if (verification.currency && payment.currency && verification.currency.toUpperCase() !== payment.currency.toUpperCase()) {
+    return { ok: false, reason: "Paid currency does not match the requested currency" };
+  }
 
   const request = await CollectionRequestModel.findById(payment.request);
-  if (!request) return { ok: false as const, reason: "Collection request not found" };
-  if (request.paymentStatus === "PAID") return { ok: true as const, alreadyPaid: true };
-  if (request.status !== "AWAITING_PAYMENT") return { ok: false as const, reason: "Request is not awaiting payment" };
+  if (!request) return { ok: false, reason: "Collection request not found" };
+  if (request.paymentStatus === "PAID") return { ok: true, alreadyPaid: true };
+  if (request.status !== "AWAITING_PAYMENT") return { ok: false, reason: "Request is not awaiting payment" };
 
   // Never allow multiple successful payments for the same request
   const existingPaid = await PaymentModel.exists({ request: payment.request, status: "PAID" });
-  if (existingPaid) return { ok: true as const, alreadyPaid: true };
-
-  if (!isSslcommerzConfigured()) return { ok: false as const, reason: "Payment gateway is not configured" };
-
-  let verification: GatewayValidation;
-  try {
-    verification = await verifyTransaction(tranId, valId);
-  } catch (err) {
-    return { ok: false as const, reason: `Gateway verification error: ${(err as Error).message}` };
-  }
-  if (!verification.ok) return { ok: false as const, reason: verification.reason || "Payment verification failed" };
-  if (verification.transactionId !== tranId) return { ok: false as const, reason: "Transaction id mismatch" };
-  if (verification.amount === undefined || Math.abs(verification.amount - payment.amount) > 0.01) {
-    return { ok: false as const, reason: "Paid amount does not match the payable amount" };
-  }
+  if (existingPaid) return { ok: true, alreadyPaid: true };
 
   // Atomically move this payment to PAID (partial unique index also blocks duplicates)
   let updatedPayment;
@@ -57,8 +58,8 @@ async function finalizeVerifiedPayment(tranId: string, valId?: string) {
           status: "PAID",
           paidAt: new Date(),
           gatewayTransactionId: verification.bankTransactionId,
-          gatewayValidationId: verification.validationId || valId,
-          method: verification.method || "SSLCommerz",
+          gatewayValidationId: verification.validationId,
+          method: verification.method || gatewayLabel,
           gatewayResponse: verification.raw,
         },
         $unset: { failureReason: 1 },
@@ -66,10 +67,10 @@ async function finalizeVerifiedPayment(tranId: string, valId?: string) {
       { new: true }
     );
   } catch (err) {
-    if ((err as { code?: number }).code === 11000) return { ok: true as const, alreadyPaid: true };
+    if ((err as { code?: number }).code === 11000) return { ok: true, alreadyPaid: true };
     throw err;
   }
-  if (!updatedPayment) return { ok: true as const, alreadyPaid: true };
+  if (!updatedPayment) return { ok: true, alreadyPaid: true };
 
   const updatedRequest = await CollectionRequestModel.findOneAndUpdate(
     { _id: request._id, paymentStatus: { $ne: "PAID" }, status: "AWAITING_PAYMENT" },
@@ -79,7 +80,7 @@ async function finalizeVerifiedPayment(tranId: string, valId?: string) {
         statusHistory: {
           status: "PAID",
           at: new Date(),
-          note: `Payment verified via SSLCommerz (${updatedPayment.transactionId})`,
+          note: `Payment verified via ${gatewayLabel} (${updatedPayment.transactionId})`,
         },
       },
     },
@@ -96,7 +97,44 @@ async function finalizeVerifiedPayment(tranId: string, valId?: string) {
     );
   }
 
-  return { ok: true as const, paid: true };
+  return { ok: true, paid: true };
+}
+
+/** Server-side SSLCommerz verification + idempotent status update. */
+async function finalizeVerifiedPayment(tranId: string, valId?: string): Promise<FinalizeResult> {
+  const payment = await PaymentModel.findOne({ transactionId: tranId });
+  if (!payment) return { ok: false, reason: "Payment record not found" };
+  if (payment.status === "PAID") return { ok: true, alreadyPaid: true };
+  if (payment.gateway && payment.gateway !== "sslcommerz") return { ok: false, reason: "Transaction does not belong to SSLCommerz" };
+  if (!isSslcommerzConfigured()) return { ok: false, reason: "Payment gateway is not configured" };
+
+  let verification: GatewayValidation;
+  try {
+    verification = await verifyTransaction(tranId, valId);
+  } catch (err) {
+    return { ok: false, reason: `Gateway verification error: ${(err as Error).message}` };
+  }
+
+  return applyVerifiedPayment(payment, "SSLCommerz", verification);
+}
+
+/** Server-side Stripe Checkout verification by session id + idempotent status update. */
+async function finalizeStripePayment(sessionId: string): Promise<FinalizeResult & { tranId?: string }> {
+  const payment = await PaymentModel.findOne({ gateway: "stripe", sessionKey: sessionId });
+  if (!payment) return { ok: false, reason: "Payment record not found" };
+  if (payment.status === "PAID") return { ok: true, alreadyPaid: true, tranId: payment.transactionId };
+  if (!isStripeConfigured()) return { ok: false, reason: "Stripe is not configured", tranId: payment.transactionId };
+
+  const verification = await retrieveCheckoutSession(sessionId);
+  if (!verification.ok) {
+    return { ok: false, reason: verification.reason || "Stripe payment is not complete", tranId: payment.transactionId };
+  }
+  if (verification.transactionId !== payment.transactionId) {
+    return { ok: false, reason: "Transaction id mismatch", tranId: payment.transactionId };
+  }
+
+  const result = await applyVerifiedPayment(payment, "Stripe", verification);
+  return { ...result, tranId: payment.transactionId };
 }
 
 /** Marks a pending payment attempt as FAILED or CANCELLED — never touches a PAID payment/request. */
@@ -122,7 +160,6 @@ async function markAttemptFailed(tranId: string, status: "FAILED" | "CANCELLED",
 // ─────────────────────────────────────────────────────────────
 // Gateway callbacks (public; always verified server-side)
 // ─────────────────────────────────────────────────────────────
-type AnyRecord = Record<string, unknown>;
 const collect = (req: { query: unknown; body: unknown }): AnyRecord => ({
   ...(req.query as AnyRecord),
   ...((req.body as AnyRecord) || {}),
@@ -149,7 +186,7 @@ paymentsRouter.post("/ipn", async (req, res) => {
   res.status(200).send("OK");
 });
 
-async function handleSuccess(req: Parameters<typeof collect>[0], res: import("express").Response) {
+async function handleSuccess(req: Parameters<typeof collect>[0], res: Response) {
   const data = collect(req);
   const tranId = String(data.tran_id || "");
   if (!tranId) {
@@ -171,7 +208,7 @@ async function handleSuccess(req: Parameters<typeof collect>[0], res: import("ex
 paymentsRouter.get("/success", handleSuccess);
 paymentsRouter.post("/success", handleSuccess);
 
-async function handleFail(req: Parameters<typeof collect>[0], res: import("express").Response) {
+async function handleFail(req: Parameters<typeof collect>[0], res: Response) {
   const tranId = String(collect(req).tran_id || "");
   try {
     if (tranId) await markAttemptFailed(tranId, "FAILED", "Payment failed or was declined at the gateway");
@@ -183,7 +220,7 @@ async function handleFail(req: Parameters<typeof collect>[0], res: import("expre
 paymentsRouter.get("/fail", handleFail);
 paymentsRouter.post("/fail", handleFail);
 
-async function handleCancel(req: Parameters<typeof collect>[0], res: import("express").Response) {
+async function handleCancel(req: Parameters<typeof collect>[0], res: Response) {
   const tranId = String(collect(req).tran_id || "");
   try {
     if (tranId) await markAttemptFailed(tranId, "CANCELLED", "Payment was cancelled by the customer");
@@ -196,10 +233,94 @@ paymentsRouter.get("/cancel", handleCancel);
 paymentsRouter.post("/cancel", handleCancel);
 
 // ─────────────────────────────────────────────────────────────
+// Stripe Checkout callbacks
+// ─────────────────────────────────────────────────────────────
+
+// GET /api/payments/stripe/return?session_id=... — Stripe sends the customer here after payment
+paymentsRouter.get("/stripe/return", async (req, res) => {
+  const sessionId = String(req.query.session_id || "");
+  if (!sessionId) {
+    res.redirect(resultUrl("", "invalid"));
+    return;
+  }
+  let tranId = "";
+  let state = "pending";
+  try {
+    const result = await finalizeStripePayment(sessionId);
+    tranId = result.tranId || "";
+    if (result.ok) {
+      state = "success";
+    } else {
+      console.warn("[payments/stripe/return] not finalized:", result.reason);
+      state = "failed";
+    }
+  } catch (err) {
+    console.error("[payments/stripe/return] error:", err);
+    state = "failed";
+  }
+  res.redirect(resultUrl(tranId, state));
+});
+
+// GET /api/payments/stripe/cancel?session_id=... — customer backed out of Stripe Checkout
+paymentsRouter.get("/stripe/cancel", async (req, res) => {
+  const sessionId = String(req.query.session_id || "");
+  let tranId = "";
+  try {
+    if (sessionId) {
+      const payment = await PaymentModel.findOne({ gateway: "stripe", sessionKey: sessionId }).lean();
+      if (payment) {
+        tranId = payment.transactionId;
+        await markAttemptFailed(tranId, "CANCELLED", "Payment was cancelled at Stripe Checkout");
+      }
+    }
+  } catch (err) {
+    console.error("[payments/stripe/cancel] error:", err);
+  }
+  res.redirect(resultUrl(tranId, tranId ? "cancelled" : "invalid"));
+});
+
+/**
+ * POST /api/payments/stripe/webhook — mounted in app.ts with express.raw()
+ * before the JSON parser, so the signature is verified against the raw body.
+ */
+export async function stripeWebhookHandler(req: Request, res: Response) {
+  try {
+    if (!isStripeConfigured()) {
+      res.status(503).json({ success: false, message: "Stripe is not configured" });
+      return;
+    }
+    if (!env.stripe.webhookSecret) {
+      console.warn("[payments/stripe/webhook] STRIPE_WEBHOOK_SECRET is not set; ignoring webhook");
+      res.status(400).json({ success: false, message: "Stripe webhook secret is not configured" });
+      return;
+    }
+
+    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(typeof req.body === "string" ? req.body : "");
+    const event = constructStripeEvent(rawBody, req.header("stripe-signature"), env.stripe.webhookSecret);
+    const type = String(event.type || "");
+    const data = ((event.data as AnyRecord | undefined)?.object || {}) as AnyRecord;
+    const sessionId = typeof data.id === "string" ? data.id : "";
+
+    if (sessionId && (type === "checkout.session.completed" || type === "checkout.session.async_payment_succeeded")) {
+      const result = await finalizeStripePayment(sessionId);
+      if (!result.ok) console.warn(`[payments/stripe/webhook] ${type} not finalized:`, result.reason);
+    } else if (sessionId && type === "checkout.session.expired") {
+      const payment = await PaymentModel.findOne({ gateway: "stripe", sessionKey: sessionId }).lean();
+      if (payment) await markAttemptFailed(payment.transactionId, "CANCELLED", "Stripe Checkout session expired");
+    }
+
+    res.status(200).json({ received: true });
+  } catch (err) {
+    console.warn("[payments/stripe/webhook] rejected:", (err as Error).message);
+    res.status(400).json({ success: false, message: (err as Error).message || "Invalid webhook" });
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
 // Customer payment endpoints
 // ─────────────────────────────────────────────────────────────
 
-// POST /api/payments/checkout — create an SSLCommerz session for an AWAITING_PAYMENT request
+// POST /api/payments/checkout — create a Stripe Checkout Session (or SSLCommerz session) for an AWAITING_PAYMENT request
 paymentsRouter.post("/checkout", requireAuth, requireRole("customer"), async (req, res) => {
   const requestId = String(req.body?.requestId || "");
   if (!Types.ObjectId.isValid(requestId)) throw new ApiError(400, "Invalid request id");
@@ -217,8 +338,13 @@ paymentsRouter.post("/checkout", requireAuth, requireRole("customer"), async (re
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new ApiError(400, "The final fee is not available for this request.");
   }
-  if (!isSslcommerzConfigured()) {
-    throw new ApiError(503, "The payment gateway is not configured yet. Please add SSLCommerz sandbox credentials to the server environment.");
+
+  const gateway = activePaymentGateway();
+  if (!gateway) {
+    throw new ApiError(
+      503,
+      "No payment gateway is configured yet. Add Stripe test keys (STRIPE_SECRET_KEY) or SSLCommerz credentials to the server environment."
+    );
   }
 
   const customer = await UserModel.findById(req.user!.id).lean();
@@ -231,22 +357,42 @@ paymentsRouter.post("/checkout", requireAuth, requireRole("customer"), async (re
     if (!exists) break;
   }
 
-  let session;
-  try {
-    session = await initSession({
-      amount,
-      transactionId,
-      productName: `Waste collection ${request.requestNumber}`,
-      customer: {
-        name: customer?.name || req.user!.name,
-        email: customer?.email || req.user!.email,
-        phone: customer?.phoneNumber || "01700000000",
-        address: request.pickup?.address || "Dhaka",
-        city: request.pickup?.city || "Dhaka",
-      },
-    });
-  } catch (err) {
-    throw new ApiError(502, `Could not start the payment session: ${(err as Error).message}`);
+  const productName = `Waste collection ${request.requestNumber}`;
+  let gatewayUrl = "";
+  let sessionKey: string | undefined;
+
+  if (gateway === "stripe") {
+    try {
+      const session = await createCheckoutSession({
+        amount,
+        transactionId,
+        productName,
+        customerEmail: customer?.email || req.user!.email,
+      });
+      gatewayUrl = session.gatewayUrl;
+      sessionKey = session.sessionId;
+    } catch (err) {
+      throw new ApiError(502, `Could not start the Stripe checkout: ${(err as Error).message}`);
+    }
+  } else {
+    try {
+      const session = await initSession({
+        amount,
+        transactionId,
+        productName,
+        customer: {
+          name: customer?.name || req.user!.name,
+          email: customer?.email || req.user!.email,
+          phone: customer?.phoneNumber || "01700000000",
+          address: request.pickup?.address || "Dhaka",
+          city: request.pickup?.city || "Dhaka",
+        },
+      });
+      gatewayUrl = session.gatewayUrl;
+      sessionKey = session.sessionKey;
+    } catch (err) {
+      throw new ApiError(502, `Could not start the payment session: ${(err as Error).message}`);
+    }
   }
 
   // New attempt supersedes any older pending attempt for the same request
@@ -261,9 +407,9 @@ paymentsRouter.post("/checkout", requireAuth, requireRole("customer"), async (re
     customer: req.user!.id,
     amount,
     currency: "BDT",
-    gateway: "sslcommerz",
+    gateway,
     transactionId,
-    sessionKey: session.sessionKey,
+    sessionKey,
     status: "PENDING",
   });
 
@@ -272,7 +418,7 @@ paymentsRouter.post("/checkout", requireAuth, requireRole("customer"), async (re
     { $set: { paymentStatus: "PENDING" } }
   );
 
-  ok(res, { gatewayUrl: session.gatewayUrl, paymentId: String(payment._id), transactionId }, 201);
+  ok(res, { gateway, gatewayUrl, paymentId: String(payment._id), transactionId }, 201);
 });
 
 // GET /api/payments/tran/:tranId — own payment lookup by transaction id (used by the result page)
