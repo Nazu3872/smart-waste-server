@@ -71,7 +71,6 @@ SSLCZ_STORE_PASSWORD=
 SSLCZ_IS_SANDBOX=true
 
 STRIPE_SECRET_KEY=
-STRIPE_PUBLISHABLE_KEY=
 STRIPE_WEBHOOK_SECRET=
 PAYMENT_GATEWAY=
 
@@ -91,7 +90,8 @@ ADMIN_PHONE=+8801700000000
 | `CLOUDINARY_*` | if no ImgBB | Cloudinary image uploads (fallback when `IMGBB_API_KEY` is absent) |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | for AI chat | EcoBot assistant |
 | `SSLCZ_STORE_ID`, `SSLCZ_STORE_PASSWORD`, `SSLCZ_IS_SANDBOX` | for SSLCommerz | SSLCommerz sandbox fallback |
-| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | for Stripe | Stripe Checkout (test or live). Preferred over SSLCommerz when set |
+| `STRIPE_SECRET_KEY` | for Stripe | Stripe Checkout (test or live). Preferred over SSLCommerz when set |
+| `STRIPE_WEBHOOK_SECRET` | optional | Verifies signed Stripe webhooks (`whsec_...`) |
 | `PAYMENT_GATEWAY` | optional | Force `stripe` or `sslcommerz`; default auto = Stripe if configured, else SSLCommerz |
 | `ADMIN_*` | for seeding | Initial admin account |
 

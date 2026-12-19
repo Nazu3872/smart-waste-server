@@ -31,7 +31,6 @@ export const env = {
   },
   stripe: {
     secretKey: (process.env.STRIPE_SECRET_KEY || "").trim(),
-    publishableKey: (process.env.STRIPE_PUBLISHABLE_KEY || "").trim(),
     webhookSecret: (process.env.STRIPE_WEBHOOK_SECRET || "").trim(),
   },
   /** Optional: "stripe" or "sslcommerz". Empty = automatic (Stripe first, then SSLCommerz). */
