@@ -307,11 +307,14 @@ adminRouter.get("/dashboard", async (_req, res) => {
     totalRequests,
     pendingApproval: counts.REQUESTED || 0,
     activePickups: (counts.APPROVED || 0) + (counts.SCHEDULED || 0),
+    scheduledPickups: counts.SCHEDULED || 0,
     awaitingPayment: counts.AWAITING_PAYMENT || 0,
     completedRequests: counts.COMPLETED || 0,
     totalCustomers,
+    totalOperators,
     activeOperators,
     totalWasteCollected: round2(waste.actualWeight || 0),
+    totalRecycledWaste: round2(waste.recyclableWeight || 0),
     totalRevenue: revenue.total,
   };
 

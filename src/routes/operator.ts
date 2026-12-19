@@ -118,6 +118,8 @@ operatorRouter.get("/dashboard", async (req, res) => {
 
   const cards = {
     assignedRequests: total,
+    newAssignedRequests: counts.APPROVED || 0,
+    scheduledPickups: counts.SCHEDULED || 0,
     upcomingPickups: (counts.APPROVED || 0) + (counts.SCHEDULED || 0),
     collectedRequests:
       (counts.COLLECTED || 0) + (counts.AWAITING_PAYMENT || 0) + (counts.PAID || 0) + (counts.COMPLETED || 0),
@@ -173,6 +175,7 @@ operatorRouter.get("/requests", async (req, res) => {
       { requestNumber: rx },
       { "pickup.areaName": rx },
       { "pickup.city": rx },
+      { "pickup.address": rx },
       { customer: { $in: customers.map((c) => c._id) } },
     ];
   }
