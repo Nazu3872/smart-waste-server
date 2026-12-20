@@ -141,6 +141,8 @@ The API runs as a Vercel Function from `api/index.js`, which reuses the compiled
 - Root directory: repository root
 - Build command: `npm run build` (configured in `vercel.json`)
 - Serverless entry: `api/index.js` (rewrites every path to it; `maxDuration` 60s)
+- Region: `regions: ["sin1"]` (Singapore, set in `vercel.json`) — keeps function-to-database and function-to-visitor latency low for the Asia-based MongoDB Atlas cluster
+- Edge caching: `GET /api/public/categories`, `GET /api/public/categories/:id` and `GET /api/public/stats` send `Cache-Control` / `CDN-Cache-Control` (`s-maxage=60, stale-while-revalidate=300`), so repeat requests are served from the Vercel edge and fresh data appears within a minute
 - Health check: `/api/health`
 - Add every environment variable from `.env.example`; set `CLIENT_URL` and `BETTER_AUTH_URL` to the client URL (`https://smart-waste-client.vercel.app`) and `SERVER_URL` to the server URL (`https://smart-waste-server-rouge.vercel.app`).
 - Seed the admin and demo data with `npm run seed:admin` / `npm run seed:demo` from a machine that can reach the same MongoDB Atlas cluster.
