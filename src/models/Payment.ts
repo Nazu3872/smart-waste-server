@@ -7,7 +7,7 @@ const paymentSchema = new Schema(
     customer: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     amount: { type: Number, required: true, min: 0 },
     currency: { type: String, default: "BDT" },
-    gateway: { type: String, default: "sslcommerz" },
+    gateway: { type: String, enum: ["stripe"], default: "stripe" },
     transactionId: { type: String, required: true, unique: true },
     gatewayTransactionId: { type: String },
     gatewayValidationId: { type: String },

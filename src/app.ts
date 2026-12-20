@@ -1,13 +1,11 @@
 import cors from "cors";
 import express from "express";
 import {
-  activePaymentGateway,
   env,
   isCloudinaryConfigured,
   isGeminiConfigured,
   isImageHostingConfigured,
   isImgbbConfigured,
-  isSslcommerzConfigured,
   isStripeConfigured,
 } from "./config/env.js";
 import { activeImageProvider } from "./lib/images.js";
@@ -76,9 +74,8 @@ export function createApp() {
         imageUpload: isImageHostingConfigured(),
         imageProvider: activeImageProvider(),
         gemini: isGeminiConfigured(),
-        sslcommerz: isSslcommerzConfigured(),
         stripe: isStripeConfigured(),
-        paymentGateway: activePaymentGateway(),
+        paymentGateway: isStripeConfigured() ? "stripe" : null,
       },
     });
   });

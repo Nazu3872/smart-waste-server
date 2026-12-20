@@ -349,7 +349,7 @@ async function main() {
         { status: "SCHEDULED", at: daysAgo(8, 10), by: operatorId, note: "Pickup scheduled" },
         { status: "COLLECTED", at: daysAgo(6, 14), by: operatorId, note: "Waste collected. Final fee calculated from actual weights: ৳144.00" },
         { status: "AWAITING_PAYMENT", at: daysAgo(6, 15), by: operatorId, note: "Final fee ৳144.00 confirmed and sent to customer for payment" },
-        { status: "PAID", at: daysAgo(5, 12), note: "Payment verified via SSLCommerz (DEMO-TXN-0005)" },
+        { status: "PAID", at: daysAgo(5, 12), note: "Payment verified via Stripe (DEMO-TXN-0005)" },
       ],
     });
     await PaymentModel.create({
@@ -425,7 +425,7 @@ async function main() {
         { status: "SCHEDULED", at: daysAgo(18, 10), by: operatorId, note: "Pickup scheduled" },
         { status: "COLLECTED", at: daysAgo(16, 10), by: operatorId, note: "Waste collected. Final fee calculated from actual weights: ৳501.00" },
         { status: "AWAITING_PAYMENT", at: daysAgo(16, 11), by: operatorId, note: "Final fee ৳501.00 confirmed and sent to customer for payment" },
-        { status: "PAID", at: daysAgo(15, 12), note: "Payment verified via SSLCommerz (DEMO-TXN-0006)" },
+        { status: "PAID", at: daysAgo(15, 12), note: "Payment verified via Stripe (DEMO-TXN-0006)" },
         { status: "COMPLETED", at: daysAgo(13, 10), by: operatorId, note: "Recycling and processing completed for all items" },
       ],
     });
@@ -479,7 +479,7 @@ async function main() {
         { status: "SCHEDULED", at: new Date(oldDate.getTime() - 2 * 24 * 60 * 60 * 1000), by: operatorId, note: "Pickup scheduled" },
         { status: "COLLECTED", at: oldDate, by: operatorId, note: "Waste collected. Final fee calculated from actual weights: ৳144.00" },
         { status: "AWAITING_PAYMENT", at: oldDate, by: operatorId, note: "Final fee ৳144.00 confirmed and sent to customer for payment" },
-        { status: "PAID", at: new Date(oldDate.getTime() + 24 * 60 * 60 * 1000), note: "Payment verified via SSLCommerz (DEMO-TXN-0007)" },
+        { status: "PAID", at: new Date(oldDate.getTime() + 24 * 60 * 60 * 1000), note: "Payment verified via Stripe (DEMO-TXN-0007)" },
         { status: "COMPLETED", at: new Date(oldDate.getTime() + 2 * 24 * 60 * 60 * 1000), by: operatorId, note: "Recycling and processing completed for all items" },
       ],
     });

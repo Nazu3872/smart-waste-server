@@ -1,6 +1,19 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { env } from "../config/env.js";
-import type { GatewayValidation } from "./sslcommerz.js";
+
+/** Result of a server-side payment verification call to Stripe. */
+export interface GatewayValidation {
+  ok: boolean;
+  status?: string;
+  amount?: number;
+  currency?: string;
+  transactionId?: string;
+  bankTransactionId?: string;
+  validationId?: string;
+  method?: string;
+  raw?: Record<string, unknown>;
+  reason?: string;
+}
 
 const STRIPE_API = "https://api.stripe.com/v1";
 const STRIPE_CURRENCY = "bdt";

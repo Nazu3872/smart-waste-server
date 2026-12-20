@@ -560,7 +560,11 @@ const operatorCreateSchema = z.object({
     .max(72, "Password is too long")
     .regex(/[A-Za-z]/, "Password must contain at least one letter")
     .regex(/[0-9]/, "Password must contain at least one number"),
-  phoneNumber: phoneField.optional().default(""),
+  phoneNumber: z
+    .string()
+    .trim()
+    .min(1, "Phone number is required")
+    .regex(/^[0-9+\-\s()]{6,20}$/, "Please enter a valid phone number"),
   isActive: z.boolean().optional().default(true),
 });
 const operatorUpdateSchema = z.object({

@@ -516,13 +516,62 @@ operatorRouter.put("/recycling/:requestId", async (req, res) => {
 
     const itemName = String(item.categoryName);
     const current = item.recycling || {};
+    const actual = round2(item.actualWeight);
+
+    /** Optional recycling center: when supplied it must exist and be active. */
+    const resolveCenter = async () => {
+      const centerId = (input.recyclingCenterId || "").trim();
+      if (!centerId) return null;
+      if (!Types.ObjectId.isValid(centerId)) {
+        throw new ApiError(422, `The selected recycling center for "${itemName}" is invalid.`);
+      }
+      const found = await RecyclingCenterModel.findById(centerId).lean();
+      if (!found || found.isActive === false) {
+        throw new ApiError(422, `The selected recycling center for "${itemName}" is not active. Please choose an active center.`);
+      }
+      return found;
+    };
 
     if (input.status === "PENDING") {
-      item.recycling = { ...current, status: "PENDING", notes: input.notes || "" } as never;
+      // Draft / in-progress save: nothing is mandatory yet, but any values the
+      // operator entered are validated and kept so they are not lost on reload.
+      const next = { ...current, status: "PENDING", notes: input.notes || "" } as Record<string, unknown>;
+
+      const hasRecyclable = input.recyclableWeight !== undefined && input.recyclableWeight !== null;
+      const hasNonRecyclable = input.nonRecyclableWeight !== undefined && input.nonRecyclableWeight !== null;
+      const recyclable = hasRecyclable ? round2(input.recyclableWeight as number) : undefined;
+      const nonRecyclable = hasNonRecyclable ? round2(input.nonRecyclableWeight as number) : undefined;
+
+      if (recyclable !== undefined && recyclable > actual + 0.005) {
+        throw new ApiError(422, `For "${itemName}", recyclable weight (${recyclable} kg) cannot exceed the actual collected weight (${actual} kg).`);
+      }
+      if (nonRecyclable !== undefined && nonRecyclable > actual + 0.005) {
+        throw new ApiError(422, `For "${itemName}", non-recyclable weight (${nonRecyclable} kg) cannot exceed the actual collected weight (${actual} kg).`);
+      }
+      if (recyclable !== undefined && nonRecyclable !== undefined && round2(recyclable + nonRecyclable) > actual + 0.005) {
+        throw new ApiError(
+          422,
+          `For "${itemName}", recyclable (${recyclable} kg) + non-recyclable (${nonRecyclable} kg) cannot exceed the actual collected weight (${actual} kg).`
+        );
+      }
+      if (recyclable !== undefined) next.recyclableWeight = recyclable;
+      if (nonRecyclable !== undefined) next.nonRecyclableWeight = nonRecyclable;
+
+      const center = await resolveCenter();
+      if (center) {
+        next.recyclingCenter = center._id;
+        next.recyclingCenterName = center.name;
+      }
+
+      // A pending item is not processed yet
+      delete next.processedAt;
+      delete next.processedBy;
+
+      item.recycling = next as never;
       continue;
     }
 
-    // PROCESSED — strict validation
+    // PROCESSED — strict validation (recycling center is optional per the brief)
     if (input.recyclableWeight === undefined || input.recyclableWeight === null) {
       throw new ApiError(422, `Recyclable weight is required for "${itemName}".`);
     }
@@ -531,27 +580,20 @@ operatorRouter.put("/recycling/:requestId", async (req, res) => {
     }
     const recyclable = round2(input.recyclableWeight);
     const nonRecyclable = round2(input.nonRecyclableWeight);
-    const actual = round2(item.actualWeight);
     if (Math.abs(round2(recyclable + nonRecyclable) - actual) > 0.005) {
       throw new ApiError(
         422,
         `For "${itemName}", recyclable weight (${recyclable} kg) + non-recyclable weight (${nonRecyclable} kg) must equal the actual collected weight (${actual} kg).`
       );
     }
-    if (!input.recyclingCenterId || !Types.ObjectId.isValid(input.recyclingCenterId)) {
-      throw new ApiError(422, `Please select an active recycling center for "${itemName}".`);
-    }
-    const center = await RecyclingCenterModel.findById(input.recyclingCenterId).lean();
-    if (!center || center.isActive === false) {
-      throw new ApiError(422, `The selected recycling center for "${itemName}" is not active. Please choose an active center.`);
-    }
+    const center = await resolveCenter();
 
     item.recycling = {
       ...current,
       recyclableWeight: recyclable,
       nonRecyclableWeight: nonRecyclable,
-      recyclingCenter: center._id,
-      recyclingCenterName: center.name,
+      recyclingCenter: center ? center._id : null,
+      recyclingCenterName: center ? center.name : "",
       notes: input.notes || "",
       status: "PROCESSED",
       processedAt: new Date(),
@@ -594,7 +636,7 @@ operatorRouter.post("/recycling/:requestId/complete", async (req, res) => {
       typeof rec?.nonRecyclableWeight === "number" &&
       typeof item.actualWeight === "number" &&
       Math.abs(round2(rec.recyclableWeight + rec.nonRecyclableWeight) - round2(item.actualWeight)) <= 0.005;
-    if (rec?.status !== "PROCESSED" || !validWeights || !rec.recyclingCenter) {
+    if (rec?.status !== "PROCESSED" || !validWeights) {
       incomplete.push(String(item.categoryName));
     }
   }

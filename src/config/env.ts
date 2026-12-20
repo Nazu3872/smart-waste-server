@@ -24,22 +24,16 @@ export const env = {
     apiKey: (process.env.GEMINI_API_KEY || "").trim(),
     model: (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim(),
   },
-  sslcommerz: {
-    storeId: (process.env.SSLCZ_STORE_ID || "").trim(),
-    storePassword: (process.env.SSLCZ_STORE_PASSWORD || "").trim(),
-    isSandbox: (process.env.SSLCZ_IS_SANDBOX || "true").trim().toLowerCase() !== "false",
-  },
+  // Payment gateway: Stripe is the single gateway integrated by this platform.
   stripe: {
     secretKey: (process.env.STRIPE_SECRET_KEY || "").trim(),
     webhookSecret: (process.env.STRIPE_WEBHOOK_SECRET || "").trim(),
   },
-  /** Optional: "stripe" or "sslcommerz". Empty = automatic (Stripe first, then SSLCommerz). */
-  paymentGateway: (process.env.PAYMENT_GATEWAY || "").trim().toLowerCase(),
   admin: {
     name: (process.env.ADMIN_NAME || "SmartWaste Admin").trim(),
-    email: (process.env.ADMIN_EMAIL || "admin@smartwaste.com").trim().toLowerCase(),
-    password: process.env.ADMIN_PASSWORD || "Admin@12345",
-    phone: (process.env.ADMIN_PHONE || "+8801700000000").trim(),
+    email: (process.env.ADMIN_EMAIL || "").trim().toLowerCase(),
+    password: process.env.ADMIN_PASSWORD || "",
+    phone: (process.env.ADMIN_PHONE || "").trim(),
   },
 };
 
@@ -53,23 +47,5 @@ export const isImageHostingConfigured = () => isImgbbConfigured() || isCloudinar
 
 export const isGeminiConfigured = () => Boolean(env.gemini.apiKey);
 
-export const isSslcommerzConfigured = () =>
-  Boolean(env.sslcommerz.storeId && env.sslcommerz.storePassword);
-
 export const isStripeConfigured = () =>
   Boolean(env.stripe.secretKey && /^(sk|rk)_(test|live)_/.test(env.stripe.secretKey));
-
-export type PaymentGateway = "stripe" | "sslcommerz";
-
-/**
- * Picks the gateway used for new checkouts.
- * PAYMENT_GATEWAY forces one gateway; otherwise Stripe wins when configured,
- * and SSLCommerz remains the fallback.
- */
-export function activePaymentGateway(): PaymentGateway | null {
-  if (env.paymentGateway === "stripe") return isStripeConfigured() ? "stripe" : null;
-  if (env.paymentGateway === "sslcommerz") return isSslcommerzConfigured() ? "sslcommerz" : null;
-  if (isStripeConfigured()) return "stripe";
-  if (isSslcommerzConfigured()) return "sslcommerz";
-  return null;
-}
