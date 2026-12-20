@@ -103,7 +103,7 @@ ADMIN_PHONE=+8801700000000
 | `/api/me` | Current user profile |
 | `/api/uploads` | Image uploads (ImgBB preferred, Cloudinary fallback) |
 | `/api/notifications` | In-app notifications |
-| `/api/ai` | EcoBot chat |
+| `/api/ai` | EcoBot chat (public, rate-limited) |
 | `/api/customer` | Requests, dashboard, payments |
 | `/api/payments` | Stripe / SSLCommerz checkout, callbacks, webhook, results |
 | `/api/operator` | Assigned requests, schedule, collection, fee, recycling |
